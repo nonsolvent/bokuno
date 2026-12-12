@@ -31,8 +31,7 @@ The models are downloaded from Hugging Face on first use.
 
 ## Credits
 
-- Output format and file layout: [mokuro](https://github.com/kha-white/mokuro) by kha-white
-  (no mokuro code is used).
+- Inspiration: [mokuro](https://github.com/kha-white/mokuro) by kha-white
 - Models: [PP-OCRv6_manga](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok,
   fine-tuned from PaddlePaddle's PP-OCRv6 (Apache-2.0). Detection post-processing follows the
   model's example script. Its training data reportedly includes AnimeText (CC BY-NC-SA 4.0).
