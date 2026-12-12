@@ -8,7 +8,7 @@ Each decision: what, why, and what would change it. Numbers in `code` are consta
    output format (`<folder>.mokuro`) as mokuro, but quicker on a CPU and a small install.
    Exact text parity with mokuro is *not* a goal: it is a different model.
 2. **No mokuro code, no mokuro dependency.** mokuro's package pulls in torch. Only its output format
-   and file layout are matched, written from scratch. This also leaves the licence free (Apache-2.0).
+   and file layout are matched, written from scratch. This also leaves the licence free (MIT).
 3. **Own HTML viewer, only with `--html`** (`html.py`, written for bokuno, no mokuro code, no
    About text). Using mokuro's generator would mean installing mokuro wherever bokuno runs
    (Colab, other users), and its code is GPL. One file: script, styles and text inside, images
