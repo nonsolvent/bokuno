@@ -8,7 +8,7 @@ Each decision: what, why, and what would change it. Numbers in `code` are consta
    output format (`<folder>.mokuro`) as mokuro, but quicker on a CPU and a small install.
    Exact text parity with mokuro is *not* a goal: it is a different model.
 2. **No mokuro code, no mokuro dependency.** mokuro's package pulls in torch. Only its output format
-   and file layout are matched, written from scratch. This also leaves the licence free (MIT).
+   and file layout are matched, written from scratch. This also leaves the licence free (Apache-2.0).
 3. **Own HTML viewer, only with `--html`** (`html.py`, written for bokuno, no mokuro code, no
    About text). Using mokuro's generator would mean installing mokuro wherever bokuno runs
    (Colab, other users), and its code is GPL. One file: script, styles and text inside, images
@@ -136,8 +136,9 @@ only; real pages will change them.**
     order in the `.mokuro`. Output is identical to one process. Threads per worker default to the
     logical CPUs divided by N. Processes, not threads: the Python parts of a page (crops, DB
     post-processing, layout) would otherwise run one at a time. `spawn`, not `fork`: ONNX
-    Runtime's thread pools don't survive a fork. Killing the main process ends the workers within
-    a second (they read their next task from a pipe that closes); finished pages are kept.
+    Runtime's thread pools don't survive a fork. Each worker watches its parent and exits when it
+    is gone (killed, crashed): the task queue alone wouldn't end it, as its siblings keep it open.
+    Finished pages are kept.
     Measured on the owner's Ryzen 5675U (6 cores, 12 threads), 24 sparse sample pages including
     start-up: 1 worker 15.1 s, 2: 10.7, 3: 9.6, 4: 9.0, 6: 9.3. Real pages with more text may
     differ. Each worker holds a few hundred MB. Meant for the CPU; on a GPU each worker would

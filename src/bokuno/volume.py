@@ -117,10 +117,29 @@ ProgressCallback = Callable[[int, int], None]
 _worker_ocr = None
 
 
+def _exit_with_parent() -> None:
+    """A worker blocks on its task queue, which its siblings keep open, so it would outlive a killed
+    parent with its models loaded. This ends it as soon as the parent is gone, even mid-page."""
+    import threading
+    from multiprocessing import parent_process
+    from multiprocessing.connection import wait as wait_for
+
+    parent = parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        wait_for([parent.sentinel])
+        os._exit(0)
+
+    threading.Thread(target=watch, daemon=True, name="exit-with-parent").start()
+
+
 def _start_worker(model_dir, threads, batch_size, device) -> None:
     global _worker_ocr
     from .page import PageOcr
 
+    _exit_with_parent()
     _worker_ocr = PageOcr(model_dir, threads, batch_size, device)
 
 

@@ -279,3 +279,38 @@ def test_a_failing_page_in_a_worker_is_reported_or_skipped(tmp_path):
             engine.process_volume(vol)
         out = engine.process_volume(vol, ignore_errors=True)
     assert [p["img_path"] for p in json.loads(out.read_text(encoding="utf-8"))["pages"]] == ["1.png"]
+
+
+@pytest.mark.skipif(not _models_cached() or not Path("/proc").is_dir(), reason="needs the models and /proc")
+def test_page_workers_end_with_a_killed_parent(tmp_path):
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    vol = tmp_path / "S" / "V"
+    vol.mkdir(parents=True)
+    for i in range(40):
+        shutil.copy(SAMPLE / "pages" / "001.png", vol / f"{i:03d}.png")
+    cache = tmp_path / "S" / "_ocr_bokuno" / "V"
+    proc = subprocess.Popen([sys.executable, "-m", "bokuno", "--workers", "3", str(vol)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not (cache.is_dir() and len(list(cache.iterdir())) >= 3):
+        time.sleep(0.1)
+    children = [int(p) for p in Path(f"/proc/{proc.pid}/task/{proc.pid}/children").read_text().split()]
+    assert len(children) >= 3
+    os.kill(proc.pid, signal.SIGKILL)
+    proc.wait()
+
+    def alive():
+        return [c for c in children if Path(f"/proc/{c}").exists() and Path(f"/proc/{c}/stat").read_text().split()[2] != "Z"]
+
+    deadline = time.monotonic() + 5
+    while alive() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    left = alive()
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    assert not left

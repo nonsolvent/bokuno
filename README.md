@@ -40,4 +40,4 @@ The models are downloaded from Hugging Face on first use.
 
 ## Licence
 
-MIT
+Apache-2.0
