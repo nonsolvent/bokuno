@@ -7,7 +7,7 @@ name = "bokuno"
 dynamic = ["version"]
 description = "mokuro-compatible manga OCR on the CPU with PP-OCRv6_manga, without torch"
 readme = "README.md"
-license = "Apache-2.0"
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
