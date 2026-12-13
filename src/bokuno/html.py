@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
-from .volume import dump_text, load_json
+from .volume import MAX_FONT_SIZE, MIN_FONT_SIZE, dump_text, load_json
 
 
 def page_data(mokuro: dict, volume_dir_name: str) -> dict:
@@ -31,6 +31,7 @@ def page_data(mokuro: dict, volume_dir_name: str) -> dict:
                         "box": b["box"],
                         "v": bool(b.get("vertical")),
                         "fs": b.get("font_size") or 16,
+                        "fs_raw": b.get("font_size_raw") or b.get("font_size") or 16,
                         "lines": b.get("lines", []),
                     }
                     for b in page.get("blocks", [])
@@ -46,7 +47,8 @@ def render(mokuro: dict, volume_dir_name: str) -> str:
     title = mokuro.get("volume") or volume_dir_name
     if mokuro.get("title") and mokuro.get("title") != title:
         title = f"{title} – {mokuro['title']}"
-    return TEMPLATE.replace("{{TITLE}}", html_lib.escape(title)).replace("{{DATA}}", data)
+    text = TEMPLATE.replace("{{MIN_FONT_SIZE}}", str(MIN_FONT_SIZE)).replace("{{MAX_FONT_SIZE}}", str(MAX_FONT_SIZE))
+    return text.replace("{{TITLE}}", html_lib.escape(title)).replace("{{DATA}}", data)
 
 
 def write_html(volume_dir: str | os.PathLike, mokuro_path: str | os.PathLike | None = None) -> Path:
@@ -126,6 +128,7 @@ body.bar-hidden #showBar { display: block; }
   "use strict";
   const data = JSON.parse(document.getElementById("data").textContent);
   const pages = data.pages;
+  const MIN_FONT_SIZE = {{MIN_FONT_SIZE}}, MAX_FONT_SIZE = {{MAX_FONT_SIZE}};
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), spread = $("spread"), bar = $("bar");
   const key = "bokuno:" + data.id;
@@ -156,9 +159,10 @@ body.bar-hidden #showBar { display: block; }
     el.style.width = (x1 - x0) + "px";
     if (b.v) el.style.right = (page.w - x1) + "px"; // columns grow leftwards from the right edge
     else el.style.left = x0 + "px";
-    el.style.fontSize = Math.min(32, Math.max(12, b.fs)) + "px"; // readable, never huge
-    el.style.setProperty("--along", (0.11 * b.fs).toFixed(1) + "px"); // white margin, from the detected size
-    el.style.setProperty("--across", (0.05 * b.fs).toFixed(1) + "px");
+    el.style.fontSize = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, b.fs)) + "px"; // readable, never huge
+    const detected = b.fs_raw || b.fs;
+    el.style.setProperty("--along", (0.11 * detected).toFixed(1) + "px"); // white margin, from the detected size
+    el.style.setProperty("--across", (0.05 * detected).toFixed(1) + "px");
     for (const line of b.lines) {
       const p = document.createElement("p");
       p.textContent = line;

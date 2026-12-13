@@ -99,6 +99,38 @@ def test_volume_writes_mokuro_layout_and_resumes(tmp_path):
     assert json.loads(out.read_text(encoding="utf-8"))["volume_uuid"] != data["volume_uuid"]
 
 
+def test_mokuro_clamps_font_sizes_and_keeps_the_detected_size_for_the_viewer(tmp_path):
+    sizes = [5, 11, 12, 20, 32, 33, 80]
+    vol = make_volume(tmp_path, pages=("1.png",))
+
+    class SizedOcr:
+        def __call__(self, path):
+            return {
+                "version": "0.1.0", "img_width": 10, "img_height": 10,
+                "blocks": [
+                    {"box": [0, 0, 10, 10], "vertical": True, "font_size": size,
+                     "lines_coords": [], "lines": [str(size)]}
+                    for size in sizes
+                ],
+            }
+
+    engine = Bokuno()
+    engine._ocr = SizedOcr()
+    out = engine.process_volume(vol)
+    blocks = json.loads(out.read_text(encoding="utf-8"))["pages"][0]["blocks"]
+    assert [b["font_size"] for b in blocks] == [12, 12, 12, 20, 32, 32, 32]
+    assert [b["font_size_raw"] for b in blocks] == sizes
+    # The page cache keeps what the OCR read: resuming rewrites the same clamped .mokuro.
+    cache = json.loads((vol.parent / "_ocr_bokuno" / vol.name / "1.json").read_text(encoding="utf-8"))
+    assert [b["font_size"] for b in cache["blocks"]] == sizes
+
+    out.unlink()
+    engine.process_volume(vol)
+    blocks = json.loads(out.read_text(encoding="utf-8"))["pages"][0]["blocks"]
+    assert [b["font_size"] for b in blocks] == [12, 12, 12, 20, 32, 32, 32]
+    assert [b["font_size_raw"] for b in blocks] == sizes
+
+
 def test_pages_without_our_stamp_are_redone(tmp_path):
     vol = make_volume(tmp_path, pages=("1.png",))
     cache = vol.parent / "_ocr_bokuno" / "Vol 1"
@@ -158,6 +190,29 @@ def test_html_viewer_has_text_links_and_no_about(tmp_path):
     assert "mokuro" not in text.lower() and "about" not in text.lower()
     data = json.loads(text.split('type="application/json">')[1].split("</script>")[0])
     assert data["pages"][0]["blocks"][0]["lines"] == ["</script>は", "テスト"]
+
+
+def test_html_shows_the_clamped_size_and_keeps_the_white_margin_from_the_detected_size(tmp_path):
+    from bokuno.html import write_html
+
+    vol = make_volume(tmp_path, pages=("p 1.png",))
+    mokuro = {
+        "volume": "Vol 1", "title": "Title", "volume_uuid": "V",
+        "pages": [{"img_path": "p 1.png", "img_width": 100, "img_height": 200, "blocks": [
+            {"box": [1, 2, 30, 90], "vertical": True, "font_size": 32, "font_size_raw": 50, "lines": ["大きい"]},
+            {"box": [40, 2, 60, 90], "vertical": True, "font_size": 46, "lines": ["古い"]},
+        ]}],
+    }
+    path = vol.parent / "Vol 1.mokuro"
+    path.write_text(json.dumps(mokuro, ensure_ascii=False), encoding="utf-8")
+    text = write_html(vol).read_text(encoding="utf-8")
+    data = json.loads(text.split('type="application/json">')[1].split("</script>")[0])
+    blocks = data["pages"][0]["blocks"]
+    # A new .mokuro has both sizes; an old one has only font_size, which is then its raw size.
+    assert [(b["fs"], b["fs_raw"]) for b in blocks] == [(32, 50), (46, 46)]
+    assert "const MIN_FONT_SIZE = 12, MAX_FONT_SIZE = 32;" in text
+    assert "Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, b.fs))" in text
+    assert "0.11 * detected" in text
 
 
 def test_html_flag_on_done_volume_skips_models(tmp_path):

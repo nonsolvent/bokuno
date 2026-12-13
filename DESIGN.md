@@ -101,9 +101,12 @@ only; real pages will change them.**
 21. **Order inside a block:** vertical columns right to left, horizontal rows top to bottom.
 22. **Order of blocks:** bands of `ORDER_BAND 1/8` page height, top to bottom, right to left inside
     a band. Crude: no panel detection. Readers mostly don't depend on block order.
-23. **`font_size` = median line thickness × `FONT_SCALE 1.1`** (int). Our boxes are tighter than
-    comic-text-detector's; 1.1 matched mokuro's values on the sample pages. Readers use it to size
-    the overlay text.
+23. **`font_size` = median line thickness × `FONT_SCALE 1.1`** (int), clamped to 12–32 in the
+    `.mokuro`, the range the viewer shows (mokuro's viewer clamps only when rendering; bokuno
+    writes the value readers get). `font_size_raw` keeps the detected size for the viewer's white
+    margin, which has to cover the original text. Our boxes are tighter than comic-text-detector's;
+    1.1 matched mokuro's values on the sample pages. Readers use `font_size` to size the overlay
+    text.
 
 ## Output and files (`volume.py`)
 
