@@ -157,7 +157,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
       el.style.width = page.w + "px";
       el.style.height = page.h + "px";
       el.style.backgroundImage = 'url("' + page.src + '")';
-      for (const b of page.blocks) el.appendChild(blockEl(b, page));
+      // Largest first: later boxes lie on top, so small ones stay clickable inside or over a big one
+      // (an onomatopoeia's box can cover the dialogue next to it).
+      const area = (b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]);
+      for (const b of [...page.blocks].sort((a, c) => area(c) - area(a))) el.appendChild(blockEl(b, page));
       spread.appendChild(el);
     }
     document.body.classList.toggle("show-boxes", state.boxes);
