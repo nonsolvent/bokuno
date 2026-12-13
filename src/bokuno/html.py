@@ -71,6 +71,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 #bar { position: fixed; inset: 0 0 auto 0; height: 40px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
   background: var(--bar); z-index: 10; transition: transform .2s; font-size: 14px; }
 #bar.hidden { transform: translateY(-100%); }
+/* Brings the hidden bar back: a faint button in a corner, away from the text. */
+#showBar { position: fixed; top: 8px; right: 8px; z-index: 11; width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid #44444a; background: var(--bar); color: var(--fg); font: inherit; font-size: 16px; cursor: pointer;
+  opacity: .35; display: none; }
+#showBar:hover, #showBar:focus-visible { opacity: 1; }
+body.bar-hidden #showBar { display: block; }
 #bar button { background: none; border: 1px solid #44444a; color: var(--fg); border-radius: 6px; height: 28px; padding: 0 10px; cursor: pointer; font: inherit; }
 #bar button[aria-pressed="true"] { background: #3d4a66; border-color: #5a6c94; }
 #bar input { width: 4.5em; background: #1f1f22; color: var(--fg); border: 1px solid #44444a; border-radius: 6px; height: 28px; text-align: center; font: inherit; }
@@ -87,7 +93,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 .block p { margin: 0; white-space: nowrap; }
 .block.v { writing-mode: vertical-rl; }
 .show-boxes .block { border-color: var(--box); }
-.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); z-index: 2; }
+/* The detector's boxes hug the letters, so a white margin (a shadow: the clickable area stays the box) covers
+   the edges of the original text. */
+.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96);
+  box-shadow: 0 0 0 .2em rgba(255, 255, 255, .96); z-index: 2; }
 .block:hover p, .block.open p, .show-text .block p { background: rgba(255, 255, 255, .96); }
 .block::selection, .block p::selection { background: #b3d4ff; }
 </style>
@@ -103,8 +112,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
   <button id="boxesBtn" aria-pressed="false" title="Show text boxes (B)">Boxes</button>
   <button id="textBtn" aria-pressed="false" title="Show all text (T)">Text</button>
   <button id="fullBtn" aria-pressed="false" title="Full screen (F)">Full screen</button>
-  <button id="hideBtn" title="Hide this bar (H). Press H or click the middle of the page to bring it back.">Hide</button>
+  <button id="hideBtn" title="Hide this bar (H). The ☰ button in the corner or H brings it back.">Hide</button>
 </div>
+<button id="showBar" aria-label="Show the bar (H)" title="Show the bar (H)">☰</button>
 <div id="stage"><div id="spread"></div></div>
 <script id="data" type="application/json">{{DATA}}</script>
 <script>
@@ -231,12 +241,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
   stage.addEventListener("pointerup", (e) => {
     if (!drag) return;
     stage.classList.remove("dragging");
+    // The outer thirds turn the page. The middle does nothing: a misplaced tap on a phone shouldn't
+    // bring back the bar (it has its own button in the corner).
     if (!drag.moved) {
       document.querySelectorAll(".block.open").forEach((b) => b.classList.remove("open"));
       const third = stage.clientWidth / 3;
       if (e.clientX < third) go(1);
       else if (e.clientX > 2 * third) go(-1);
-      else toggleBar();
     }
     drag = null;
   });
@@ -264,9 +275,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 
   function toggleBar() {
     state.barHidden = !state.barHidden;
-    bar.classList.toggle("hidden", state.barHidden);
+    showBarState();
     save();
     fit();
+  }
+  function showBarState() {
+    bar.classList.toggle("hidden", state.barHidden);
+    document.body.classList.toggle("bar-hidden", state.barHidden);
   }
 
   function toggleFullscreen() {
@@ -281,7 +296,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
   $("fullBtn").hidden = !document.fullscreenEnabled;
   $("fullBtn").onclick = () => toggleFullscreen();
   $("hideBtn").onclick = () => toggleBar();
-  bar.classList.toggle("hidden", state.barHidden);
+  $("showBar").onclick = () => toggleBar();
+  showBarState();
   $("prev").onclick = () => go(-1);
   $("next").onclick = () => go(1);
   $("spreadBtn").onclick = () => { state.spread = !state.spread; render(); };
