@@ -87,7 +87,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 .block p { margin: 0; white-space: nowrap; }
 .block.v { writing-mode: vertical-rl; }
 .show-boxes .block { border-color: var(--box); }
-.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); border-color: var(--box); z-index: 2; }
+.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); z-index: 2; }
 .block:hover p, .block.open p, .show-text .block p { background: rgba(255, 255, 255, .96); }
 .block::selection, .block p::selection { background: #b3d4ff; }
 </style>
@@ -102,6 +102,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
   <button id="coverBtn" aria-pressed="true" title="First page alone in two-page view (C)">Cover alone</button>
   <button id="boxesBtn" aria-pressed="false" title="Show text boxes (B)">Boxes</button>
   <button id="textBtn" aria-pressed="false" title="Show all text (T)">Text</button>
+  <button id="fullBtn" aria-pressed="false" title="Full screen (F)">Full screen</button>
+  <button id="hideBtn" title="Hide this bar (H). Press H or click the middle of the page to bring it back.">Hide</button>
 </div>
 <div id="stage"><div id="spread"></div></div>
 <script id="data" type="application/json">{{DATA}}</script>
@@ -114,7 +116,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
   const stage = $("stage"), spread = $("spread"), bar = $("bar");
   const key = "bokuno:" + data.id;
 
-  const state = { page: 0, spread: false, cover: true, boxes: false, text: false };
+  const state = { page: 0, spread: false, cover: true, boxes: false, text: false, barHidden: false };
   try { Object.assign(state, JSON.parse(localStorage.getItem(key) || "{}")); } catch (e) {}
   const save = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {} };
 
@@ -234,7 +236,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
       const third = stage.clientWidth / 3;
       if (e.clientX < third) go(1);
       else if (e.clientX > 2 * third) go(-1);
-      else { bar.classList.toggle("hidden"); fit(); }
+      else toggleBar();
     }
     drag = null;
   });
@@ -256,8 +258,30 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
     else if (k === "b" || k === "B") { state.boxes = !state.boxes; render(); }
     else if (k === "t" || k === "T") { state.text = !state.text; render(); }
     else if (k === "0") fit();
+    else if (k === "h" || k === "H") toggleBar();
+    else if ((k === "f" || k === "F") && document.fullscreenEnabled) toggleFullscreen();
   });
 
+  function toggleBar() {
+    state.barHidden = !state.barHidden;
+    bar.classList.toggle("hidden", state.barHidden);
+    save();
+    fit();
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+  document.addEventListener("fullscreenchange", () => {
+    $("fullBtn").setAttribute("aria-pressed", !!document.fullscreenElement);
+    fit();
+  });
+
+  $("fullBtn").hidden = !document.fullscreenEnabled;
+  $("fullBtn").onclick = () => toggleFullscreen();
+  $("hideBtn").onclick = () => toggleBar();
+  bar.classList.toggle("hidden", state.barHidden);
   $("prev").onclick = () => go(-1);
   $("next").onclick = () => go(1);
   $("spreadBtn").onclick = () => { state.spread = !state.spread; render(); };
