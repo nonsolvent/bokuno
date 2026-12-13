@@ -71,12 +71,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 #bar { position: fixed; inset: 0 0 auto 0; height: 40px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
   background: var(--bar); z-index: 10; transition: transform .2s; font-size: 14px; }
 #bar.hidden { transform: translateY(-100%); }
-/* Brings the hidden bar back: a faint button in a corner, away from the text. */
+/* Brings the hidden bar back: a button in a corner, away from the text, invisible until pointed at (it still
+   takes clicks and taps), so it never shows on a page someone looks at or prints. */
 #showBar { position: fixed; top: 8px; right: 8px; z-index: 11; width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid #44444a; background: var(--bar); color: var(--fg); font: inherit; font-size: 16px; cursor: pointer;
-  opacity: .35; display: none; }
+  opacity: 0; display: none; }
 #showBar:hover, #showBar:focus-visible { opacity: 1; }
 body.bar-hidden #showBar { display: block; }
+@media print { #bar, #showBar { display: none !important; } }
 #bar button { background: none; border: 1px solid #44444a; color: var(--fg); border-radius: 6px; height: 28px; padding: 0 10px; cursor: pointer; font: inherit; }
 #bar button[aria-pressed="true"] { background: #3d4a66; border-color: #5a6c94; }
 #bar input { width: 4.5em; background: #1f1f22; color: var(--fg); border: 1px solid #44444a; border-radius: 6px; height: 28px; text-align: center; font: inherit; }
