@@ -13,31 +13,29 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
-from .volume import MAX_FONT_SIZE, MIN_FONT_SIZE, dump_text, load_json
+from .lines import MAX_FONT_SIZE, layout_block, output_block, shown
+from .volume import dump_text, load_json
 
 
 def page_data(mokuro: dict, volume_dir_name: str) -> dict:
-    """The parts of a .mokuro the viewer needs, with image links relative to the html."""
+    """The parts of a .mokuro the viewer needs, with image links relative to the html. Lines are
+    placed here, by the rules readers of the .mokuro use (`lines.layout_block`); older files
+    with tilted line quads get them upright first, as a new .mokuro has them."""
     pages = []
     for page in mokuro.get("pages", []):
         src = "/".join(quote(part) for part in [volume_dir_name, *page["img_path"].split("/")])
-        pages.append(
-            {
-                "src": src,
-                "w": page["img_width"],
-                "h": page["img_height"],
-                "blocks": [
-                    {
-                        "box": b["box"],
-                        "v": bool(b.get("vertical")),
-                        "fs": b.get("font_size") or 16,
-                        "fs_raw": b.get("font_size_raw") or b.get("font_size") or 16,
-                        "lines": b.get("lines", []),
-                    }
-                    for b in page.get("blocks", [])
-                ],
-            }
-        )
+        blocks = []
+        for b in page.get("blocks", []):
+            b = output_block(b)
+            blocks.append({
+                "box": b["box"],
+                "v": bool(b.get("vertical")),
+                "fs": b.get("font_size") or 16,
+                "fs_raw": b.get("font_size_raw") or b.get("font_size") or 16,
+                "lines": [shown(line) for line in b.get("lines", [])],
+                "at": layout_block(b),
+            })
+        pages.append({"src": src, "w": page["img_width"], "h": page["img_height"], "blocks": blocks})
     return {"id": mokuro.get("volume_uuid") or volume_dir_name, "pages": pages}
 
 
@@ -47,7 +45,7 @@ def render(mokuro: dict, volume_dir_name: str) -> str:
     title = mokuro.get("volume") or volume_dir_name
     if mokuro.get("title") and mokuro.get("title") != title:
         title = f"{title} – {mokuro['title']}"
-    text = TEMPLATE.replace("{{MIN_FONT_SIZE}}", str(MIN_FONT_SIZE)).replace("{{MAX_FONT_SIZE}}", str(MAX_FONT_SIZE))
+    text = TEMPLATE.replace("{{MAX_FONT_SIZE}}", str(MAX_FONT_SIZE))
     return text.replace("{{TITLE}}", html_lib.escape(title)).replace("{{DATA}}", data)
 
 
@@ -95,6 +93,9 @@ body.bar-hidden #showBar { display: block; }
 .block { position: absolute; overflow: hidden; color: transparent; border: 1px solid transparent; cursor: text; line-height: 1.15;
   font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
 .block p { margin: 0; white-space: nowrap; }
+/* Lines placed one by one (from the line rectangles): a line is exactly as thick as its font size. */
+.block.placed { border: 0; }
+.block.placed p { position: absolute; line-height: 1; font-kerning: none; }
 .block.v { writing-mode: vertical-rl; }
 .block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); z-index: 2; }
 /* The detector's boxes hug the letters. When the text shows, a white margin covers the edges of the original:
@@ -128,7 +129,7 @@ body.bar-hidden #showBar { display: block; }
   "use strict";
   const data = JSON.parse(document.getElementById("data").textContent);
   const pages = data.pages;
-  const MIN_FONT_SIZE = {{MIN_FONT_SIZE}}, MAX_FONT_SIZE = {{MAX_FONT_SIZE}};
+  const MAX_FONT_SIZE = {{MAX_FONT_SIZE}};
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), spread = $("spread"), bar = $("bar");
   const key = "bokuno:" + data.id;
@@ -159,15 +160,23 @@ body.bar-hidden #showBar { display: block; }
     el.style.width = (x1 - x0) + "px";
     if (b.v) el.style.right = (page.w - x1) + "px"; // columns grow leftwards from the right edge
     else el.style.left = x0 + "px";
-    el.style.fontSize = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, b.fs)) + "px"; // readable, never huge
+    el.style.fontSize = Math.min(MAX_FONT_SIZE, b.fs) + "px"; // never huge
     const detected = b.fs_raw || b.fs;
     el.style.setProperty("--along", (0.11 * detected).toFixed(1) + "px"); // white margin, from the detected size
     el.style.setProperty("--across", (0.05 * detected).toFixed(1) + "px");
-    for (const line of b.lines) {
+    b.lines.forEach((line, i) => {
       const p = document.createElement("p");
       p.textContent = line;
+      const at = b.at && b.at[i];
+      if (at) { // each line on its own rectangle, at its own size and character step
+        el.classList.add("placed");
+        p.style.left = at.x + "px";
+        p.style.top = at.y + "px";
+        p.style.fontSize = at.fs + "px";
+        if (at.ls) p.style.letterSpacing = at.ls + "px";
+      }
       el.appendChild(p);
-    }
+    });
     el.addEventListener("click", (e) => { e.stopPropagation(); el.classList.toggle("open"); });
     return el;
   }

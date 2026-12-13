@@ -101,12 +101,23 @@ only; real pages will change them.**
 21. **Order inside a block:** vertical columns right to left, horizontal rows top to bottom.
 22. **Order of blocks:** bands of `ORDER_BAND 1/8` page height, top to bottom, right to left inside
     a band. Crude: no panel detection. Readers mostly don't depend on block order.
-23. **`font_size` = median line thickness × `FONT_SCALE 1.1`** (int), clamped to 12–32 in the
-    `.mokuro`, the range the viewer shows (mokuro's viewer clamps only when rendering; bokuno
-    writes the value readers get). `font_size_raw` keeps the detected size for the viewer's white
-    margin, which has to cover the original text. Our boxes are tighter than comic-text-detector's;
-    1.1 matched mokuro's values on the sample pages. Readers use `font_size` to size the overlay
-    text.
+23. **`font_size` = median line thickness × `FONT_SCALE 1.1`** (int), capped at `MAX_FONT_SIZE 40`
+    in the `.mokuro` (`lines.py`). Only big text is capped (sound effects would cover the dialogue
+    around them); small text keeps its size (owner's choice). `font_size_raw` keeps the detected
+    size for the viewer's white margin, which has to cover the original text. Our boxes are
+    tighter than comic-text-detector's; 1.1 matched mokuro's values on the sample pages.
+23a. **Lines are written upright, and the viewer draws them as readers do** (`lines.py`). Mokuro
+    Reader (its default font mode) ignores `font_size` when a block has `lines_coords`: it puts
+    each line on its quad, sizes it from the character step along the quad (never more than the
+    quad is thick, one size per balloon) and turns a tilted quad. So the `.mokuro` gets each line
+    as an upright rectangle (same centre, length and thickness), thickness capped at
+    `MAX_FONT_SIZE`: no diagonal text, and the cap holds there too. The viewer lays lines out from
+    the same rectangles with the same rules (`layout_block`: insets of the first and last glyph,
+    one step per balloon, one size per balloon, letter spacing to the step, `...` shown as `…`),
+    written for bokuno, not copied (the reader is GPL). The page cache keeps the detected quads.
+    Checked in the real reader (v1.12.2), imported through its upload dialog: every line the
+    same size and upright in both, characters within 2 px (mokuromanager's
+    `backend/tests/reader_parity`).
 
 ## Output and files (`volume.py`)
 

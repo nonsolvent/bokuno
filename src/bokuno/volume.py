@@ -22,17 +22,12 @@ from typing import Callable
 from natsort import natsorted
 
 from . import __version__, models
+from .lines import output_block
 
 CACHE_DIR = "_ocr_bokuno"
 
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 ENGINE_ID = "bokuno"
-
-# The viewer shows text between these sizes, as mokuro's viewer does. The .mokuro says the
-# same, so readers that use font_size get the size the viewer shows. The detected size stays
-# in font_size_raw: the viewer's white margin needs it to cover the original text.
-MIN_FONT_SIZE = 12
-MAX_FONT_SIZE = 32
 
 
 def engine_info() -> dict:
@@ -63,24 +58,10 @@ def dump_json(obj, path: Path) -> None:
     dump_text(json.dumps(obj, ensure_ascii=False), path)
 
 
-def _clamp_font_size(size: int) -> int:
-    return min(MAX_FONT_SIZE, max(MIN_FONT_SIZE, size))
-
-
-def _output_block(block: dict) -> dict:
-    """A block as the .mokuro shows it: font_size clamped, the detected size kept for the viewer."""
-    block = dict(block)
-    size = block.get("font_size")
-    if size is not None:
-        block["font_size"] = _clamp_font_size(size)
-        block["font_size_raw"] = size
-    return block
-
-
 def _output_page(page: dict, image_rel: Path) -> dict:
     page = dict(page)
     page["img_path"] = image_rel.as_posix()
-    page["blocks"] = [_output_block(block) for block in page.get("blocks", [])]
+    page["blocks"] = [output_block(block) for block in page.get("blocks", [])]
     return page
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bokuno import layout, models
+from bokuno import layout, lines, models
 from bokuno.detect import make_line, order_quad
 from bokuno.recognize import ctc_decode, postprocess_text
 from bokuno.volume import Bokuno, Volume
@@ -99,18 +99,24 @@ def test_volume_writes_mokuro_layout_and_resumes(tmp_path):
     assert json.loads(out.read_text(encoding="utf-8"))["volume_uuid"] != data["volume_uuid"]
 
 
-def test_mokuro_clamps_font_sizes_and_keeps_the_detected_size_for_the_viewer(tmp_path):
-    sizes = [5, 11, 12, 20, 32, 33, 80]
+def test_mokuro_has_upright_line_rectangles_and_caps_only_big_text(tmp_path):
     vol = make_volume(tmp_path, pages=("1.png",))
+    # A column tilted by about 10 degrees, 30 px thick; a 60 px thick one; a small one.
+    tilted = [[110, 100], [140, 105], [123, 400], [93, 395]]
+    big = [[200, 100], [260, 100], [260, 400], [200, 400]]
+    small = [[300, 100], [310, 100], [310, 140], [300, 140]]
 
     class SizedOcr:
         def __call__(self, path):
             return {
-                "version": "0.1.0", "img_width": 10, "img_height": 10,
+                "version": "0.1.0", "img_width": 500, "img_height": 500,
                 "blocks": [
-                    {"box": [0, 0, 10, 10], "vertical": True, "font_size": size,
-                     "lines_coords": [], "lines": [str(size)]}
-                    for size in sizes
+                    {"box": [93, 100, 140, 400], "vertical": True, "font_size": 33,
+                     "lines_coords": [tilted], "lines": ["傾いた"]},
+                    {"box": [200, 100, 260, 400], "vertical": True, "font_size": 66,
+                     "lines_coords": [big], "lines": ["大きい"]},
+                    {"box": [300, 100, 310, 140], "vertical": True, "font_size": 8,
+                     "lines_coords": [small], "lines": ["小"]},
                 ],
             }
 
@@ -118,17 +124,59 @@ def test_mokuro_clamps_font_sizes_and_keeps_the_detected_size_for_the_viewer(tmp
     engine._ocr = SizedOcr()
     out = engine.process_volume(vol)
     blocks = json.loads(out.read_text(encoding="utf-8"))["pages"][0]["blocks"]
-    assert [b["font_size"] for b in blocks] == [12, 12, 12, 20, 32, 32, 32]
-    assert [b["font_size_raw"] for b in blocks] == sizes
-    # The page cache keeps what the OCR read: resuming rewrites the same clamped .mokuro.
+    assert [b["font_size"] for b in blocks] == [33, lines.MAX_FONT_SIZE, 8]  # only big text is capped
+    assert [b["font_size_raw"] for b in blocks] == [33, 66, 8]
+    for block in blocks:
+        (quad,) = block["lines_coords"]
+        xs, ys = {p[0] for p in quad}, {p[1] for p in quad}
+        assert len(xs) == 2 and len(ys) == 2  # upright: no tilt for readers to draw
+    (t,), (g,), (m,) = (b["lines_coords"] for b in blocks)
+    # Same centre, length and thickness as the tilted one.
+    assert t[2][0] - t[0][0] == pytest.approx(30.4, abs=0.2) and t[2][1] - t[0][1] == pytest.approx(295.5, abs=0.2)
+    assert (t[0][0] + t[2][0]) / 2 == pytest.approx(116.5) and (t[0][1] + t[2][1]) / 2 == pytest.approx(250)
+    # Too thick: as thick as the cap, about its centre; the length stays.
+    assert g == [[210, 100], [250, 100], [250, 400], [210, 400]]
+    assert m == small
+    # The page cache keeps what the OCR read: resuming writes the same .mokuro.
     cache = json.loads((vol.parent / "_ocr_bokuno" / vol.name / "1.json").read_text(encoding="utf-8"))
-    assert [b["font_size"] for b in cache["blocks"]] == sizes
-
+    assert cache["blocks"][0]["lines_coords"] == [tilted] and cache["blocks"][1]["font_size"] == 66
+    first = out.read_text(encoding="utf-8")
     out.unlink()
     engine.process_volume(vol)
-    blocks = json.loads(out.read_text(encoding="utf-8"))["pages"][0]["blocks"]
-    assert [b["font_size"] for b in blocks] == [12, 12, 12, 20, 32, 32, 32]
-    assert [b["font_size_raw"] for b in blocks] == sizes
+    assert json.loads(out.read_text(encoding="utf-8"))["pages"] == json.loads(first)["pages"]
+
+
+def test_upright_rectangles_are_kept_as_they_are():
+    quad = [[10, 20], [40, 20], [40, 300], [10, 300]]
+    assert lines.upright_quad(quad, vertical=True) == quad
+    flat = [[10, 20], [300, 20], [300, 50], [10, 50]]
+    assert lines.upright_quad(flat, vertical=False) == flat
+
+
+def test_lines_of_a_balloon_share_the_size_their_step_and_thickness_give():
+    # Three columns of 5 characters, 150 px long and about 30 px thick: a 30 px step.
+    columns = [[[x, 100], [x + w, 100], [x + w, 250], [x, 250]] for x, w in ((300, 30), (260, 31), (220, 29))]
+    block = {"box": [220, 100, 330, 250], "vertical": True, "lines_coords": columns,
+             "lines": ["あいうえお", "かきくけこ", "漢字の言葉"]}
+    placed = lines.layout_block(block)
+    sizes = {p["fs"] for p in placed}
+    assert len(sizes) == 1 and 29 <= sizes.pop() <= 31.5
+    for p, quad in zip(placed, columns):
+        centre = (quad[0][0] + quad[1][0]) / 2 - 220
+        assert p["x"] + p["fs"] / 2 == pytest.approx(centre, abs=0.1)  # centred across the column
+        assert abs(p["y"]) < 0.2 * p["fs"]  # starts at the column's top, less the first glyph's empty edge
+    # Spread-out text (a title): glyphs as big as the rectangle is thick, the rest is spacing.
+    title = {"box": [0, 0, 30, 300], "vertical": True, "lines_coords": [[[0, 0], [30, 0], [30, 90], [0, 90]]],
+             "lines": ["題名"]}
+    (p,) = lines.layout_block(title)
+    assert p["fs"] == pytest.approx(30, abs=0.5) and p["ls"] == pytest.approx(33, abs=0.5)  # step 63 = 30 + (90 - 1.9 * 30)
+    # Spread wider than 1.5 characters: the text and its rectangle disagree, and the line is drawn
+    # unspread, as Mokuro Reader does.
+    title["lines_coords"] = [[[0, 0], [30, 0], [30, 300], [0, 300]]]
+    (p,) = lines.layout_block(title)
+    assert p["fs"] == pytest.approx(30, abs=0.5) and p["ls"] == 0
+    # Nothing to place on: the viewer falls back to the block.
+    assert lines.layout_block({"box": [0, 0, 1, 1], "vertical": True, "lines": ["a"]}) is None
 
 
 def test_pages_without_our_stamp_are_redone(tmp_path):
@@ -192,14 +240,16 @@ def test_html_viewer_has_text_links_and_no_about(tmp_path):
     assert data["pages"][0]["blocks"][0]["lines"] == ["</script>は", "テスト"]
 
 
-def test_html_shows_the_clamped_size_and_keeps_the_white_margin_from_the_detected_size(tmp_path):
+def test_html_places_lines_like_the_mokuro_and_keeps_the_white_margin_from_the_detected_size(tmp_path):
     from bokuno.html import write_html
 
     vol = make_volume(tmp_path, pages=("p 1.png",))
+    tilted = [[110, 100], [140, 105], [123, 400], [93, 395]]
     mokuro = {
         "volume": "Vol 1", "title": "Title", "volume_uuid": "V",
-        "pages": [{"img_path": "p 1.png", "img_width": 100, "img_height": 200, "blocks": [
-            {"box": [1, 2, 30, 90], "vertical": True, "font_size": 32, "font_size_raw": 50, "lines": ["大きい"]},
+        "pages": [{"img_path": "p 1.png", "img_width": 500, "img_height": 500, "blocks": [
+            {"box": [93, 100, 140, 400], "vertical": True, "font_size": 66, "font_size_raw": 66,
+             "lines_coords": [tilted], "lines": ["大きい文字です"]},
             {"box": [40, 2, 60, 90], "vertical": True, "font_size": 46, "lines": ["古い"]},
         ]}],
     }
@@ -207,11 +257,14 @@ def test_html_shows_the_clamped_size_and_keeps_the_white_margin_from_the_detecte
     path.write_text(json.dumps(mokuro, ensure_ascii=False), encoding="utf-8")
     text = write_html(vol).read_text(encoding="utf-8")
     data = json.loads(text.split('type="application/json">')[1].split("</script>")[0])
-    blocks = data["pages"][0]["blocks"]
-    # A new .mokuro has both sizes; an old one has only font_size, which is then its raw size.
-    assert [(b["fs"], b["fs_raw"]) for b in blocks] == [(32, 50), (46, 46)]
-    assert "const MIN_FONT_SIZE = 12, MAX_FONT_SIZE = 32;" in text
-    assert "Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, b.fs))" in text
+    first, old = data["pages"][0]["blocks"]
+    # An older .mokuro with a tilted quad is placed as a new one would be: upright, capped.
+    assert first["at"] == lines.layout_block(lines.output_block(mokuro["pages"][0]["blocks"][0]))
+    assert first["at"][0]["fs"] <= lines.MAX_FONT_SIZE
+    assert (first["fs"], first["fs_raw"]) == (40, 66)
+    # No line rectangles: the block's size, capped, and the detected size for the margin.
+    assert old["at"] is None and (old["fs"], old["fs_raw"]) == (40, 46)
+    assert f"const MAX_FONT_SIZE = {lines.MAX_FONT_SIZE};" in text
     assert "0.11 * detected" in text
 
 
