@@ -140,7 +140,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
     el.style.width = (x1 - x0) + "px";
     if (b.v) el.style.right = (page.w - x1) + "px"; // columns grow leftwards from the right edge
     else el.style.left = x0 + "px";
-    el.style.fontSize = Math.min(32, Math.max(12, b.fs)) + "px"; // as mokuro's viewer: readable, never huge
+    el.style.fontSize = Math.min(32, Math.max(12, b.fs)) + "px"; // readable, never huge
     for (const line of b.lines) {
       const p = document.createElement("p");
       p.textContent = line;
