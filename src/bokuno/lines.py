@@ -176,15 +176,13 @@ def _share_pitch(measured: list[dict]) -> None:
         waiting = rest
 
 
-def layout_block(block: dict) -> list[dict] | None:
-    """Each line's place, relative to the block's box: x, y (top-left of the text run), fs
-    (font size), ls (letter spacing), all page pixels. None without usable lines_coords."""
+def _measure(block):
+    """Each line's quad measured (length, thickness, step, own size), or None without usable lines_coords."""
     coords = block.get("lines_coords") or []
     lines = [shown(line) for line in block.get("lines") or []]
     if not coords or len(coords) != len(lines):
         return None
     vertical = bool(block.get("vertical"))
-    bx, by = block["box"][0], block["box"][1]
     measured = []
     for quad, text in zip(coords, lines):
         xs = [p[0] for p in quad]
@@ -203,6 +201,17 @@ def layout_block(block: dict) -> list[dict] | None:
     _share_pitch(measured)
     for m in measured:
         m["own"] = min(m["cross"], m["pitch"] if m["pitch"] is not None else m["cross"])
+    return measured
+
+
+def layout_block(block: dict) -> list[dict] | None:
+    """Each line's place, relative to the block's box: x, y (top-left of the text run), fs
+    (font size), ls (letter spacing), all page pixels. None without usable lines_coords."""
+    measured = _measure(block)
+    if measured is None:
+        return None
+    vertical = bool(block.get("vertical"))
+    bx, by = block["box"][0], block["box"][1]
 
     # One size per balloon: the lines' own sizes, weighted by area, without small print.
     reference = _weighted_median([m["own"] for m in measured], [m["area"] for m in measured])
@@ -234,3 +243,14 @@ def layout_block(block: dict) -> list[dict] | None:
             x, y = x0 + start, (y0 + y1) / 2 - fs / 2
         result.append({"x": round(x - bx, 1), "y": round(y - by, 1), "fs": round(fs, 2), "ls": round(ls, 2)})
     return result
+
+
+def largest_letters(block):
+    """The size of the largest letters in the block, from its own line quads (a balloon may mix
+    sizes). Where the quads were capped, the detected size (font_size_raw) tells big text apart."""
+    measured = _measure(block)
+    detected = block.get("font_size_raw") or block.get("font_size") or 0
+    if not measured:
+        return detected
+    largest = max(m["own"] for m in measured)
+    return max(largest, detected) if largest >= MAX_FONT_SIZE - 0.5 else largest

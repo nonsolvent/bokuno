@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
-from .lines import MAX_FONT_SIZE, layout_block, output_block, shown
+from .lines import MAX_FONT_SIZE, largest_letters, layout_block, output_block, shown
 from .volume import dump_text, load_json
 
 
@@ -26,6 +26,7 @@ def page_data(mokuro: dict, volume_dir_name: str) -> dict:
         src = "/".join(quote(part) for part in [volume_dir_name, *page["img_path"].split("/")])
         blocks = []
         for b in page.get("blocks", []):
+            letters = largest_letters(b)  # before the cap, for stacking
             b = output_block(b)
             blocks.append({
                 "box": b["box"],
@@ -34,6 +35,7 @@ def page_data(mokuro: dict, volume_dir_name: str) -> dict:
                 "fs_raw": b.get("font_size_raw") or b.get("font_size") or 16,
                 "lines": [shown(line) for line in b.get("lines", [])],
                 "at": layout_block(b),
+                "big": round(letters, 1),
             })
         pages.append({"src": src, "w": page["img_width"], "h": page["img_height"], "blocks": blocks})
     return {"id": mokuro.get("volume_uuid") or volume_dir_name, "pages": pages}
@@ -191,10 +193,13 @@ body.bar-hidden #showBar { display: block; }
       el.style.width = page.w + "px";
       el.style.height = page.h + "px";
       el.style.backgroundImage = 'url("' + page.src + '")';
-      // Largest first: later boxes lie on top, so small ones stay clickable inside or over a big one
-      // (an onomatopoeia's box can cover the dialogue next to it).
+      // Smaller letters on top: later boxes lie on top, so where boxes overlap, dialogue lies over
+      // the sound effect around it. A block's largest letters decide (lines.largest_letters, before
+      // the cap: a balloon may mix sizes); equal letters, the larger box below.
       const area = (b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]);
-      for (const b of [...page.blocks].sort((a, c) => area(c) - area(a))) el.appendChild(blockEl(b, page));
+      const letters = (b) => b.big ?? (b.fs_raw || b.fs);
+      const order = (a, c) => letters(c) - letters(a) || area(c) - area(a);
+      for (const b of [...page.blocks].sort(order)) el.appendChild(blockEl(b, page));
       spread.appendChild(el);
     }
     document.body.classList.toggle("show-text", state.text);

@@ -119,6 +119,12 @@ only; real pages will change them.**
     same size and upright in both, characters within 2 px (mokuromanager's
     `backend/tests/reader_parity`).
 
+23b. **Smaller letters lie on top** (owner's rule). Where boxes overlap, the viewer draws blocks
+    with larger letters first, so dialogue stays readable and clickable over the sound effect
+    around it. A block's largest letters decide (`largest_letters`: a balloon may mix sizes),
+    measured on its lines before the cap (where the quads are capped, `font_size_raw` tells big
+    text apart); equal letters, the larger box below. It used to be box size alone.
+
 ## Output and files (`volume.py`)
 
 24. **mokuro's layout for the output:** `<title>/<vol>.mokuro`. **The page cache is not mokuro's**:

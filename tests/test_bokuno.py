@@ -422,3 +422,34 @@ def test_page_workers_end_with_a_killed_parent(tmp_path):
     for pid in left:
         os.kill(pid, signal.SIGKILL)
     assert not left
+
+
+def test_html_puts_smaller_letters_on_top_whatever_the_box_size():
+    import re
+    import subprocess
+
+    from bokuno import html
+
+    source = Path(html.__file__).read_text(encoding="utf-8")
+    code = "\n".join(re.search(rf"^\s*(const {name} = .*;)$", source, re.M).group(1) for name in ("area", "letters", "order"))
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no node")
+    from bokuno.html import page_data
+
+    col = lambda x, w, h: [[x, 0], [x + w, 0], [x + w, h], [x, h]]
+    raw = [
+        ("sfx", [0, 0, 90, 270], 90, ["ドドド"], [col(0, 90, 270)]),
+        # A big box of 30 px letters with one 60 px line: its largest letters (60) decide.
+        ("mixed", [100, 0, 400, 400], 30, ["あいう", "えおかきくけこさし"], [col(100, 60, 180), col(200, 30, 270)]),
+        ("talk", [0, 0, 500, 500], 30, ["今日はとても"], [col(0, 30, 180)]),
+        ("note", [0, 0, 30, 180], 30, ["今日はとても"], [col(0, 30, 180)]),
+    ]
+    page = {"img_path": "1.png", "img_width": 600, "img_height": 600, "blocks": [
+        {"box": box, "vertical": True, "font_size": fs, "lines": text, "lines_coords": quads} for _, box, fs, text, quads in raw]}
+    blocks = page_data({"pages": [page]}, "v")["pages"][0]["blocks"]
+    for (name, *_), b in zip(raw, blocks):
+        b["id"] = name
+    script = code + f"\nconsole.log(JSON.stringify({json.dumps(blocks)}.sort(order).map((b) => b.id)));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ["sfx", "mixed", "talk", "note"]  # drawn in this order: the last lies on top
