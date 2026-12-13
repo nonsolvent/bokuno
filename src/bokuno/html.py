@@ -93,10 +93,14 @@ body.bar-hidden #showBar { display: block; }
 .block p { margin: 0; white-space: nowrap; }
 .block.v { writing-mode: vertical-rl; }
 .show-boxes .block { border-color: var(--box); }
-/* The detector's boxes hug the letters, so a white margin (a shadow: the clickable area stays the box) covers
-   the edges of the original text. */
-.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96);
-  box-shadow: 0 0 0 .2em rgba(255, 255, 255, .96); z-index: 2; }
+.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); z-index: 2; }
+/* The detector's boxes hug the letters. When the text shows, a white margin covers the edges of the original:
+   0.11 font sizes along the text and 0.05 across it, the room a block detector's boxes have here. It
+   takes no clicks, so the clickable area stays the box. */
+.block::before { content: ""; position: absolute; z-index: -1; display: none; pointer-events: none;
+  background: rgba(255, 255, 255, .96); inset: calc(-1 * var(--across)) calc(-1 * var(--along)); }
+.block.v::before { inset: calc(-1 * var(--along)) calc(-1 * var(--across)); }
+.block:hover::before, .block.open::before, .show-text .block::before { display: block; }
 .block:hover p, .block.open p, .show-text .block p { background: rgba(255, 255, 255, .96); }
 .block::selection, .block p::selection { background: #b3d4ff; }
 </style>
@@ -153,6 +157,8 @@ body.bar-hidden #showBar { display: block; }
     if (b.v) el.style.right = (page.w - x1) + "px"; // columns grow leftwards from the right edge
     else el.style.left = x0 + "px";
     el.style.fontSize = Math.min(32, Math.max(12, b.fs)) + "px"; // readable, never huge
+    el.style.setProperty("--along", (0.11 * b.fs).toFixed(1) + "px"); // white margin, from the detected size
+    el.style.setProperty("--across", (0.05 * b.fs).toFixed(1) + "px");
     for (const line of b.lines) {
       const p = document.createElement("p");
       p.textContent = line;
