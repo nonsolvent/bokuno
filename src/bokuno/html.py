@@ -80,12 +80,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 #stage.dragging { cursor: grabbing; }
 #spread { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: row-reverse; align-items: flex-start; }
 .page { position: relative; background-size: 100% 100%; background-repeat: no-repeat; background-color: #fff; flex: none; }
-.block { position: absolute; color: transparent; border: 1px solid transparent; cursor: text; line-height: 1.15;
+/* A box is exactly the detected text: its hidden text is clipped, so a big sound effect can't spread an
+   invisible area over the dialogue next to it. Hovered, opened or with all text shown, the text may spill out. */
+.block { position: absolute; overflow: hidden; color: transparent; border: 1px solid transparent; cursor: text; line-height: 1.15;
   font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
 .block p { margin: 0; white-space: nowrap; }
 .block.v { writing-mode: vertical-rl; }
 .show-boxes .block { border-color: var(--box); }
-.block:hover, .block.open, .show-text .block { color: #000; background: rgba(255, 255, 255, .96); border-color: var(--box); z-index: 2; }
+.block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); border-color: var(--box); z-index: 2; }
+.block:hover p, .block.open p, .show-text .block p { background: rgba(255, 255, 255, .96); }
 .block::selection, .block p::selection { background: #b3d4ff; }
 </style>
 </head>
@@ -133,11 +136,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
     el.className = "block" + (b.v ? " v" : "");
     const [x0, y0, x1, y1] = b.box;
     el.style.top = y0 + "px";
-    el.style.minHeight = (y1 - y0) + "px";
-    el.style.minWidth = (x1 - x0) + "px";
+    el.style.height = (y1 - y0) + "px";
+    el.style.width = (x1 - x0) + "px";
     if (b.v) el.style.right = (page.w - x1) + "px"; // columns grow leftwards from the right edge
     else el.style.left = x0 + "px";
-    el.style.fontSize = Math.max(10, b.fs) + "px";
+    el.style.fontSize = Math.min(32, Math.max(12, b.fs)) + "px"; // as mokuro's viewer: readable, never huge
     for (const line of b.lines) {
       const p = document.createElement("p");
       p.textContent = line;
