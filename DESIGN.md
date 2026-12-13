@@ -15,7 +15,7 @@ Each decision: what, why, and what would change it. Numbers in `code` are consta
    linked as `<volume folder>/<page>`, so the `.html` stays beside the folder. `--html` on a volume
    already done writes just the html, without loading the models. Features: page turns
    (←/→, click the left/right third), two-page view with optional lone cover, zoom and pan,
-   text hidden until hovered or tapped, toggles to show all boxes or all text, settings and
+   text hidden until hovered or tapped, a toggle to show all text (box outlines are never drawn), settings and
    page kept per volume in localStorage.
 4. **Folders only.** No `.zip`/`.cbz` input yet (mokuro has it). Easy to add later.
 

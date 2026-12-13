@@ -65,7 +65,7 @@ TEMPLATE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}}</title>
 <style>
-:root { --bg: #1b1b1d; --bar: #2a2a2e; --fg: #e8e8ea; --muted: #9a9aa2; --box: rgba(70, 140, 255, .55); }
+:root { --bg: #1b1b1d; --bar: #2a2a2e; --fg: #e8e8ea; --muted: #9a9aa2; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; overflow: hidden; }
 #bar { position: fixed; inset: 0 0 auto 0; height: 40px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
@@ -94,7 +94,6 @@ body.bar-hidden #showBar { display: block; }
   font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
 .block p { margin: 0; white-space: nowrap; }
 .block.v { writing-mode: vertical-rl; }
-.show-boxes .block { border-color: var(--box); }
 .block:hover, .block.open, .show-text .block { overflow: visible; color: #000; background: rgba(255, 255, 255, .96); z-index: 2; }
 /* The detector's boxes hug the letters. When the text shows, a white margin covers the edges of the original:
    0.11 font sizes along the text and 0.05 across it, the room a block detector's boxes have here. It
@@ -115,7 +114,6 @@ body.bar-hidden #showBar { display: block; }
   <span class="gap"></span>
   <button id="spreadBtn" aria-pressed="false" title="Two pages (D)">2 pages</button>
   <button id="coverBtn" aria-pressed="true" title="First page alone in two-page view (C)">Cover alone</button>
-  <button id="boxesBtn" aria-pressed="false" title="Show text boxes (B)">Boxes</button>
   <button id="textBtn" aria-pressed="false" title="Show all text (T)">Text</button>
   <button id="fullBtn" aria-pressed="false" title="Full screen (F)">Full screen</button>
   <button id="hideBtn" title="Hide this bar (H). The ☰ button in the corner or H brings it back.">Hide</button>
@@ -132,7 +130,7 @@ body.bar-hidden #showBar { display: block; }
   const stage = $("stage"), spread = $("spread"), bar = $("bar");
   const key = "bokuno:" + data.id;
 
-  const state = { page: 0, spread: false, cover: true, boxes: false, text: false, barHidden: false };
+  const state = { page: 0, spread: false, cover: true, text: false, barHidden: false };
   try { Object.assign(state, JSON.parse(localStorage.getItem(key) || "{}")); } catch (e) {}
   const save = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {} };
 
@@ -186,14 +184,12 @@ body.bar-hidden #showBar { display: block; }
       for (const b of [...page.blocks].sort((a, c) => area(c) - area(a))) el.appendChild(blockEl(b, page));
       spread.appendChild(el);
     }
-    document.body.classList.toggle("show-boxes", state.boxes);
     document.body.classList.toggle("show-text", state.text);
     $("num").value = pages.length ? group(state.page).map((i) => i + 1).join("-") : "0";
     $("total").textContent = "/ " + pages.length;
     $("spreadBtn").setAttribute("aria-pressed", state.spread);
     $("coverBtn").setAttribute("aria-pressed", state.cover);
     $("coverBtn").style.display = state.spread ? "" : "none";
-    $("boxesBtn").setAttribute("aria-pressed", state.boxes);
     $("textBtn").setAttribute("aria-pressed", state.text);
     fit();
     save();
@@ -274,7 +270,6 @@ body.bar-hidden #showBar { display: block; }
     else if (k === "End") { state.page = pages.length - 1; render(); }
     else if (k === "d" || k === "D") { state.spread = !state.spread; render(); }
     else if (k === "c" || k === "C") { state.cover = !state.cover; render(); }
-    else if (k === "b" || k === "B") { state.boxes = !state.boxes; render(); }
     else if (k === "t" || k === "T") { state.text = !state.text; render(); }
     else if (k === "0") fit();
     else if (k === "h" || k === "H") toggleBar();
@@ -310,7 +305,6 @@ body.bar-hidden #showBar { display: block; }
   $("next").onclick = () => go(1);
   $("spreadBtn").onclick = () => { state.spread = !state.spread; render(); };
   $("coverBtn").onclick = () => { state.cover = !state.cover; render(); };
-  $("boxesBtn").onclick = () => { state.boxes = !state.boxes; render(); };
   $("textBtn").onclick = () => { state.text = !state.text; render(); };
   $("num").addEventListener("change", () => {
     const n = parseInt($("num").value, 10);
