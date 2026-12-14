@@ -47,7 +47,7 @@ def render(mokuro: dict, volume_dir_name: str) -> str:
     title = mokuro.get("volume") or volume_dir_name
     if mokuro.get("title") and mokuro.get("title") != title:
         title = f"{title} – {mokuro['title']}"
-    text = TEMPLATE.replace("{{MAX_FONT_SIZE}}", str(MAX_FONT_SIZE))
+    text = TEMPLATE.replace("{{MAX_FONT_SIZE}}", str(MAX_FONT_SIZE)).replace("{{STORE}}", "bokuno:")
     return text.replace("{{TITLE}}", html_lib.escape(title)).replace("{{DATA}}", data)
 
 
@@ -71,7 +71,9 @@ TEMPLATE = r"""<!doctype html>
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; overflow: hidden; }
 #bar { position: fixed; inset: 0 0 auto 0; height: 40px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
-  background: var(--bar); z-index: 10; transition: transform .2s; font-size: 14px; }
+  background: var(--bar); z-index: 10; transition: transform .2s; font-size: 14px;
+  overflow-x: auto; scrollbar-width: none; } /* a phone scrolls the bar sideways rather than cut off a button */
+#bar::-webkit-scrollbar { display: none; }
 #bar.hidden { transform: translateY(-100%); }
 /* Brings the hidden bar back: a button in a corner, away from the text, invisible until pointed at (it still
    takes clicks and taps), so it never shows on a page someone looks at or prints. */
@@ -81,10 +83,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); f
 #showBar:hover, #showBar:focus-visible { opacity: 1; }
 body.bar-hidden #showBar { display: block; }
 @media print { #bar, #showBar { display: none !important; } }
-#bar button { background: none; border: 1px solid #44444a; color: var(--fg); border-radius: 6px; height: 28px; padding: 0 10px; cursor: pointer; font: inherit; }
+#bar button { background: none; border: 1px solid #44444a; color: var(--fg); border-radius: 6px; height: 28px; padding: 0 10px; cursor: pointer; font: inherit;
+  white-space: nowrap; flex: none; }
+#bar > * { flex: none; }
+#bar .gap { flex: 1 0 0; }
+@media (max-width: 600px) {
+  #bar { gap: 4px; padding: 0 4px; }
+  #bar button { padding: 0 7px; }
+  #bar input { width: 3.2em; }
+}
 #bar button[aria-pressed="true"] { background: #3d4a66; border-color: #5a6c94; }
 #bar input { width: 4.5em; background: #1f1f22; color: var(--fg); border: 1px solid #44444a; border-radius: 6px; height: 28px; text-align: center; font: inherit; }
-#bar .gap { flex: 1; }
 #bar .muted { color: var(--muted); }
 #stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
 #stage.dragging { cursor: grabbing; }
@@ -134,7 +143,7 @@ body.bar-hidden #showBar { display: block; }
   const MAX_FONT_SIZE = {{MAX_FONT_SIZE}};
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), spread = $("spread"), bar = $("bar");
-  const key = "bokuno:" + data.id;
+  const key = "{{STORE}}" + data.id; // the reading position, per volume
 
   const state = { page: 0, spread: false, cover: true, text: false, barHidden: false };
   try { Object.assign(state, JSON.parse(localStorage.getItem(key) || "{}")); } catch (e) {}
@@ -176,6 +185,10 @@ body.bar-hidden #showBar { display: block; }
         p.style.top = at.y + "px";
         p.style.fontSize = at.fs + "px";
         if (at.ls) p.style.letterSpacing = at.ls + "px";
+        if (at.rot) { // a tilted line (other OCR keeps them; bokuno writes none), turned around its centre
+          p.style.transformOrigin = at.ox + "px " + at.oy + "px";
+          p.style.transform = "rotate(" + at.rot + "deg)";
+        }
       }
       el.appendChild(p);
     });
@@ -247,21 +260,51 @@ body.bar-hidden #showBar { display: block; }
   }
 
   // Panning and page turns. A press that doesn't move is a click: left third = next page
-  // (manga reads right to left), right third = previous.
+  // (manga reads right to left), right third = previous. Two fingers zoom (the page blocks the
+  // browser's own pinch, which would zoom the bar too).
   let drag = null;
+  const fingers = new Map();
+  let pinch = null;
+  const pair = () => {
+    const [a, b] = [...fingers.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
   stage.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      pinch = { ...pair(), zoom: view.zoom, x: view.x, y: view.y };
+      drag = null;
+      stage.classList.remove("dragging");
+      return;
+    }
     if (e.target.closest(".block")) return; // leave text selectable
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener("pointermove", (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size >= 2) {
+      const now = pair();
+      view.zoom = Math.min(8, Math.max(0.5, pinch.zoom * now.d / pinch.d));
+      const k = view.zoom / pinch.zoom; // the point under the fingers stays under them
+      view.x = now.mx - (pinch.mx - pinch.x) * k;
+      view.y = now.my - (pinch.my - pinch.y) * k;
+      apply();
+      return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; stage.classList.add("dragging"); }
     if (drag.moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; apply(); }
   });
+  const lift = (e) => {
+    fingers.delete(e.pointerId);
+    if (pinch && fingers.size < 2) { pinch = null; drag = null; return true; } // a pinch is no tap
+    return false;
+  };
+  stage.addEventListener("pointercancel", (e) => { lift(e); drag = null; stage.classList.remove("dragging"); });
   stage.addEventListener("pointerup", (e) => {
-    if (!drag) return;
+    if (lift(e) || !drag) return;
     stage.classList.remove("dragging");
     // The outer thirds turn the page. The middle does nothing: a misplaced tap on a phone shouldn't
     // bring back the bar (it has its own button in the corner).
