@@ -1,13 +1,11 @@
 # bokuno
 
-**Pre-alpha. Not ready for use.**
 
-Manga OCR on the CPU that writes [mokuro](https://github.com/kha-white/mokuro)'s `.mokuro` format,
+Manga OCR that writes [mokuro](https://github.com/kha-white/mokuro)'s `.mokuro` format,
 so readers made for mokuro can open the result. It uses
 [PP-OCRv6_manga](https://huggingface.co/Kellenok/PP-OCRv6_manga) (about 23 MB of models) through
 ONNX Runtime: no torch, no GPU needed (an NVIDIA GPU can be used).
 
-It is not mokuro and gives different text: another model reads it. See `DESIGN.md`.
 
 ```
 pip install "bokuno[cpu]"             # or "bokuno[cuda]" for an NVIDIA GPU (not both)
